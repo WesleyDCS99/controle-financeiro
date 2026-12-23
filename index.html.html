@@ -1,0 +1,1618 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Meu Controle Financeiro</title>
+    <!-- Tailwind CSS via CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#eef2ff',
+                            100: '#e0e7ff',
+                            500: '#6366f1',
+                            600: '#4f46e5',
+                            700: '#4338ca',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Chart.js via CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Lucide Icons via CDN -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Supabase JS SDK via CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        /* Custom scrollbar for smooth aesthetic */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        .dark ::-webkit-scrollbar-thumb {
+            background: #475569;
+        }
+        /* Subtle animations */
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in {
+            animation: fadeIn 0.25s ease-out forwards;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 font-sans antialiased transition-colors duration-200 min-h-screen flex flex-col">
+
+    <!-- Notificação Toast (substitui alert) -->
+    <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Modal de Confirmação Personalizado (substitui confirm) -->
+    <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl max-w-sm w-full p-6 animate-fade-in">
+            <div class="flex items-center gap-3 mb-3">
+                <div class="p-2 rounded-full bg-rose-100 text-rose-600 dark:bg-rose-900/40 dark:text-rose-400">
+                    <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+                </div>
+                <h3 id="confirm-title" class="text-lg font-bold">Confirmar ação</h3>
+            </div>
+            <p id="confirm-message" class="text-sm text-slate-600 dark:text-slate-400 mb-6">Tem certeza que deseja continuar?</p>
+            <div class="flex justify-end gap-3">
+                <button id="confirm-cancel-btn" class="px-4 py-2 rounded-xl text-sm font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 transition">Cancelar</button>
+                <button id="confirm-ok-btn" class="px-4 py-2 rounded-xl text-sm font-medium bg-rose-600 hover:bg-rose-700 text-white shadow-sm transition">Confirmar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal para Edição Rápida de Receita Base -->
+    <div id="income-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl max-w-sm w-full p-6 animate-fade-in">
+            <h3 class="text-lg font-bold mb-1">Definir Receita Fixa Mensal</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">Este valor será somado a quaisquer lançamentos do tipo "Receita" neste mês.</p>
+            <div class="mb-5">
+                <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Valor (R$)</label>
+                <input type="number" id="base-income-input" step="0.01" min="0" placeholder="0,00" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:ring-2 focus:ring-brand-500 outline-none text-lg font-semibold">
+            </div>
+            <div class="flex justify-end gap-2">
+                <button id="income-cancel-btn" class="px-4 py-2 rounded-xl text-sm font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 transition">Cancelar</button>
+                <button id="income-save-btn" class="px-4 py-2 rounded-xl text-sm font-medium bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition">Salvar Receita</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal de Configuração Supabase (Nuvem) -->
+    <div id="supabase-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 overflow-y-auto">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl max-w-xl w-full p-6 my-8 animate-fade-in">
+            <div class="flex items-start justify-between gap-3 mb-4">
+                <div class="flex items-center gap-3">
+                    <div class="p-2.5 rounded-xl bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400">
+                        <i data-lucide="cloud" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-lg font-bold leading-tight">Sincronização na Nuvem (Supabase)</h3>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">Seus dados continuam salvos localmente mesmo sem conexão.</p>
+                    </div>
+                </div>
+                <button id="sb-close-btn" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition" aria-label="Fechar">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- Status atual no modal -->
+            <div id="sb-modal-status" class="mb-4 px-3.5 py-2.5 rounded-xl text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-between gap-2">
+                <span class="flex items-center gap-2">
+                    <span id="sb-modal-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+                    <span id="sb-modal-status-text">Modo apenas local (não conectado)</span>
+                </span>
+            </div>
+
+            <!-- Campos de Configuração -->
+            <div class="space-y-3.5 mb-5">
+                <div>
+                    <label for="sb-url-input" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Project URL</label>
+                    <input type="url" id="sb-url-input" placeholder="https://seu-projeto.supabase.co" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:ring-2 focus:ring-emerald-500 outline-none text-sm font-mono">
+                </div>
+                <div>
+                    <label for="sb-key-input" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Anon Public Key</label>
+                    <input type="password" id="sb-key-input" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6..." class="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:ring-2 focus:ring-emerald-500 outline-none text-sm font-mono">
+                </div>
+                <div>
+                    <label for="sb-table-input" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Nome da Tabela</label>
+                    <input type="text" id="sb-table-input" value="transacoes_financeiras" placeholder="transacoes_financeiras" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:ring-2 focus:ring-emerald-500 outline-none text-sm font-mono">
+                </div>
+            </div>
+
+            <!-- Botões de Ação Supabase -->
+            <div class="flex flex-wrap items-center gap-2 mb-5">
+                <button id="sb-save-connect-btn" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition">
+                    <i data-lucide="plug" class="w-4 h-4"></i>
+                    Salvar e Conectar
+                </button>
+                <button id="sb-sync-now-btn" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-medium bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/60 text-brand-700 dark:text-brand-300 transition">
+                    <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+                    Sincronizar Agora
+                </button>
+                <button id="sb-push-local-btn" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-medium bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/60 dark:hover:bg-amber-900/60 text-amber-700 dark:text-amber-300 transition" title="Envia todos os dados locais atuais para o Supabase">
+                    <i data-lucide="cloud-upload" class="w-4 h-4"></i>
+                    Enviar dados locais
+                </button>
+                <button id="sb-disconnect-btn" class="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition">
+                    Desconectar
+                </button>
+            </div>
+
+            <!-- Bloco colapsável com Script SQL pronto -->
+            <details class="group rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 overflow-hidden">
+                <summary class="px-4 py-3 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer flex items-center justify-between select-none list-none">
+                    <span class="flex items-center gap-2">
+                        <i data-lucide="database" class="w-4 h-4 text-brand-500"></i>
+                        Ver Script SQL para criar a tabela no Supabase
+                    </span>
+                    <i data-lucide="chevron-down" class="w-4 h-4 transition-transform group-open:rotate-180"></i>
+                </summary>
+                <div class="px-4 pb-4 pt-1 border-t border-slate-200 dark:border-slate-700 space-y-2.5">
+                    <p class="text-[11px] text-slate-500 dark:text-slate-400">
+                        Cole o código abaixo no <strong>SQL Editor</strong> do seu projeto Supabase e clique em <strong>Run</strong>:
+                    </p>
+                    <pre id="sb-sql-code" class="p-3 rounded-lg bg-slate-900 text-emerald-300 text-[11px] font-mono overflow-x-auto leading-relaxed">CREATE TABLE IF NOT EXISTS transacoes_financeiras (
+  id TEXT PRIMARY KEY,
+  mes_referencia TEXT NOT NULL,
+  description TEXT NOT NULL,
+  amount NUMERIC(12,2) NOT NULL DEFAULT 0,
+  type TEXT NOT NULL,
+  category TEXT NOT NULL,
+  date TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'Pago',
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Para uso pessoal direto com Anon Key:
+ALTER TABLE transacoes_financeiras DISABLE ROW LEVEL SECURITY;</pre>
+                    <div class="flex justify-end">
+                        <button id="sb-copy-sql-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 dark:bg-slate-200 dark:hover:bg-white text-white dark:text-slate-900 transition">
+                            <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                            Copiar SQL
+                        </button>
+                    </div>
+                </div>
+            </details>
+        </div>
+    </div>
+
+    <!-- Cabeçalho -->
+    <header class="sticky top-0 z-30 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5">
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+                <!-- Logo & Título -->
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-brand-500 to-indigo-700 flex items-center justify-center text-white shadow-md shadow-brand-500/20">
+                            <i data-lucide="wallet" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <h1 class="text-lg sm:text-xl font-bold tracking-tight leading-tight">Meu Controle Financeiro</h1>
+                            <p class="text-xs text-slate-500 dark:text-slate-400">Gestão simples, rápida e dinâmica</p>
+                        </div>
+                    </div>
+                    <!-- Botão Tema Mobile -->
+                    <button id="theme-toggle-mobile" class="md:hidden p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300" aria-label="Alternar tema">
+                        <i data-lucide="moon" class="w-5 h-5 dark:hidden"></i>
+                        <i data-lucide="sun" class="w-5 h-5 hidden dark:block"></i>
+                    </button>
+                </div>
+
+                <!-- Seletor de Mês/Ano -->
+                <div class="flex items-center justify-center gap-2 bg-slate-100 dark:bg-slate-800/80 p-1.5 rounded-2xl border border-slate-200 dark:border-slate-700/60">
+                    <button id="prev-month-btn" class="p-2 rounded-xl hover:bg-white dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition shadow-sm hover:shadow" title="Mês anterior">
+                        <i data-lucide="chevron-left" class="w-4 h-4"></i>
+                    </button>
+                    <div class="relative flex items-center px-2">
+                        <i data-lucide="calendar" class="w-4 h-4 text-brand-500 mr-2 shrink-0"></i>
+                        <input type="month" id="month-picker" class="bg-transparent font-semibold text-sm sm:text-base outline-none cursor-pointer text-slate-800 dark:text-slate-100">
+                    </div>
+                    <button id="next-month-btn" class="p-2 rounded-xl hover:bg-white dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition shadow-sm hover:shadow" title="Próximo mês">
+                        <i data-lucide="chevron-right" class="w-4 h-4"></i>
+                    </button>
+                </div>
+
+                <!-- Ações: Exportar/Importar e Tema -->
+                <div class="flex items-center flex-wrap justify-center md:justify-end gap-2">
+                    <button id="supabase-open-btn" class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition" title="Configurar sincronização na nuvem com Supabase">
+                        <span id="cloud-status-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+                        <span id="cloud-status-label">Apenas local</span>
+                        <i data-lucide="cloud" class="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 ml-0.5"></i>
+                    </button>
+                    <button id="export-csv-btn" class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition" title="Exportar mês atual para planilha CSV">
+                        <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400"></i>
+                        CSV
+                    </button>
+                    <button id="export-json-btn" class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition" title="Fazer backup de todos os dados em JSON">
+                        <i data-lucide="download" class="w-3.5 h-3.5 text-brand-600 dark:text-brand-400"></i>
+                        JSON
+                    </button>
+                    <label class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition cursor-pointer" title="Restaurar backup JSON">
+                        <i data-lucide="upload" class="w-3.5 h-3.5 text-amber-600 dark:text-amber-400"></i>
+                        Importar
+                        <input type="file" id="import-json-input" accept=".json" class="hidden">
+                    </label>
+                    <button id="theme-toggle-desktop" class="hidden md:flex p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition" title="Alternar tema Claro/Escuro">
+                        <i data-lucide="moon" class="w-4 h-4 dark:hidden"></i>
+                        <i data-lucide="sun" class="w-4 h-4 hidden dark:block"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Conteúdo Principal -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+        <!-- Cards de Resumo (KPIs) -->
+        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <!-- Receita Total -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm hover:shadow-md transition relative overflow-hidden">
+                <div class="flex items-start justify-between mb-3">
+                    <div>
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Receita Total</span>
+                        <p id="kpi-income" class="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-1">R$ 0,00</p>
+                    </div>
+                    <div class="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400">
+                        <i data-lucide="trending-up" class="w-5 h-5"></i>
+                    </div>
+                </div>
+                <div class="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+                    <span id="kpi-base-income-label">Base fixa: R$ 0,00</span>
+                    <button id="edit-base-income-btn" class="inline-flex items-center gap-1 font-semibold text-brand-600 dark:text-brand-400 hover:underline">
+                        <i data-lucide="pencil" class="w-3 h-3"></i> Editar
+                    </button>
+                </div>
+            </div>
+
+            <!-- Total de Gastos -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm hover:shadow-md transition">
+                <div class="flex items-start justify-between mb-3">
+                    <div>
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total de Gastos</span>
+                        <p id="kpi-expenses" class="text-2xl font-extrabold text-rose-600 dark:text-rose-400 mt-1">R$ 0,00</p>
+                    </div>
+                    <div class="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400">
+                        <i data-lucide="trending-down" class="w-5 h-5"></i>
+                    </div>
+                </div>
+                <div class="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+                    <span id="kpi-expenses-paid">Pago: R$ 0,00</span>
+                    <span id="kpi-expenses-pending" class="text-amber-600 dark:text-amber-400 font-medium">Pendente: R$ 0,00</span>
+                </div>
+            </div>
+
+            <!-- Saldo / Capacidade de Economia -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm hover:shadow-md transition">
+                <div class="flex items-start justify-between mb-3">
+                    <div>
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Saldo do Mês</span>
+                        <p id="kpi-balance" class="text-2xl font-extrabold text-slate-800 dark:text-slate-100 mt-1">R$ 0,00</p>
+                    </div>
+                    <div id="kpi-balance-icon-wrap" class="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                        <i data-lucide="piggy-bank" class="w-5 h-5"></i>
+                    </div>
+                </div>
+                <p id="kpi-balance-hint" class="text-xs text-slate-500 dark:text-slate-400">Receita menos total de gastos</p>
+            </div>
+
+            <!-- % da Renda Comprometida -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm hover:shadow-md transition">
+                <div class="flex items-start justify-between mb-3">
+                    <div>
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Renda Comprometida</span>
+                        <p id="kpi-committed-pct" class="text-2xl font-extrabold text-slate-800 dark:text-slate-100 mt-1">0%</p>
+                    </div>
+                    <div class="p-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-brand-600 dark:text-brand-400">
+                        <i data-lucide="percent" class="w-5 h-5"></i>
+                    </div>
+                </div>
+                <div class="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-2.5 overflow-hidden">
+                    <div id="kpi-progress-bar" class="h-2.5 rounded-full bg-brand-500 transition-all duration-500" style="width: 0%"></div>
+                </div>
+                <p id="kpi-committed-hint" class="text-[11px] text-slate-500 dark:text-slate-400 mt-2">Informe uma receita para calcular</p>
+            </div>
+        </section>
+
+        <!-- Grid: Formulário Dinâmico + Gráficos -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+            <!-- Formulário de Adição / Edição -->
+            <div class="lg:col-span-5 bg-white dark:bg-slate-900 rounded-2xl p-5 sm:p-6 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col">
+                <div class="flex items-center justify-between mb-4">
+                    <h2 id="form-title" class="text-base sm:text-lg font-bold flex items-center gap-2">
+                        <i data-lucide="plus-circle" class="w-5 h-5 text-brand-500"></i>
+                        Novo Lançamento
+                    </h2>
+                    <button id="cancel-edit-btn" class="hidden text-xs font-semibold text-rose-600 dark:text-rose-400 hover:underline">Cancelar edição</button>
+                </div>
+
+                <form id="transaction-form" class="space-y-4 flex-1 flex flex-col">
+                    <input type="hidden" id="edit-id" value="">
+
+                    <div>
+                        <label for="desc-input" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Descrição / Nome</label>
+                        <input type="text" id="desc-input" required placeholder="Ex: Aluguel, Supermercado, Netflix..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-none text-sm transition">
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label for="amount-input" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Valor (R$)</label>
+                            <input type="number" id="amount-input" step="0.01" min="0.01" required placeholder="0,00" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:ring-2 focus:ring-brand-500 outline-none text-sm font-semibold transition">
+                        </div>
+                        <div>
+                            <label for="date-input" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Data</label>
+                            <input type="date" id="date-input" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:ring-2 focus:ring-brand-500 outline-none text-sm transition">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label for="type-input" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Tipo</label>
+                            <select id="type-input" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:ring-2 focus:ring-brand-500 outline-none text-sm transition">
+                                <option value="Despesa Variável">Despesa Variável</option>
+                                <option value="Despesa Fixa">Despesa Fixa</option>
+                                <option value="Cartão de Crédito">Cartão de Crédito</option>
+                                <option value="Receita">Receita (Extra / Salário)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="category-input" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Categoria</label>
+                            <select id="category-input" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:ring-2 focus:ring-brand-500 outline-none text-sm transition">
+                                <option value="Moradia">Moradia</option>
+                                <option value="Alimentação">Alimentação</option>
+                                <option value="Transporte">Transporte</option>
+                                <option value="Lazer">Lazer</option>
+                                <option value="Saúde">Saúde</option>
+                                <option value="Assinaturas">Assinaturas</option>
+                                <option value="Outros">Outros</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">Status</label>
+                        <div class="grid grid-cols-2 gap-3">
+                            <label class="flex items-center justify-center gap-2 px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 cursor-pointer hover:border-emerald-500 transition has-[:checked]:bg-emerald-50 has-[:checked]:border-emerald-500 has-[:checked]:text-emerald-700 dark:has-[:checked]:bg-emerald-950/50 dark:has-[:checked]:text-emerald-400">
+                                <input type="radio" name="status" value="Pago" class="sr-only" checked>
+                                <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+                                <span class="text-sm font-medium">Pago</span>
+                            </label>
+                            <label class="flex items-center justify-center gap-2 px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 cursor-pointer hover:border-amber-500 transition has-[:checked]:bg-amber-50 has-[:checked]:border-amber-500 has-[:checked]:text-amber-700 dark:has-[:checked]:bg-amber-950/50 dark:has-[:checked]:text-amber-400">
+                                <input type="radio" name="status" value="Pendente" class="sr-only">
+                                <i data-lucide="clock" class="w-4 h-4"></i>
+                                <span class="text-sm font-medium">Pendente</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="pt-2 mt-auto">
+                        <button type="submit" id="submit-btn" class="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm shadow-md shadow-brand-500/20 transition active:scale-[0.99]">
+                            <i data-lucide="plus" class="w-4 h-4"></i>
+                            Adicionar Lançamento
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Gráficos -->
+            <div class="lg:col-span-7 grid grid-cols-1 md:grid-cols-2 gap-6">
+                <!-- Gráfico de Rosca: Gastos por Categoria -->
+                <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col">
+                    <h3 class="text-sm font-bold flex items-center gap-2 mb-3">
+                        <i data-lucide="pie-chart" class="w-4 h-4 text-brand-500"></i>
+                        Gastos por Categoria
+                    </h3>
+                    <div class="relative flex-1 min-h-[220px] flex items-center justify-center">
+                        <canvas id="categoryChart"></canvas>
+                        <div id="category-empty" class="hidden absolute inset-0 flex flex-col items-center justify-center text-slate-400 text-xs text-center p-4">
+                            <i data-lucide="pie-chart" class="w-8 h-8 mb-2 opacity-30"></i>
+                            Nenhuma despesa lançada neste mês.
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Gráfico de Barras: Receitas x Gastos x Saldo -->
+                <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col">
+                    <div class="flex items-center justify-between mb-3">
+                        <h3 class="text-sm font-bold flex items-center gap-2">
+                            <i data-lucide="bar-chart-3" class="w-4 h-4 text-brand-500"></i>
+                            Comparativo do Mês
+                        </h3>
+                        <select id="bar-chart-mode" class="text-[11px] bg-slate-100 dark:bg-slate-800 border-none rounded-lg px-2 py-1 outline-none cursor-pointer">
+                            <option value="summary">Receita x Gasto x Saldo</option>
+                            <option value="type">Fixo x Variável x Cartão</option>
+                        </select>
+                    </div>
+                    <div class="relative flex-1 min-h-[220px] flex items-center justify-center">
+                        <canvas id="barChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Tabela e Filtros -->
+        <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+            <!-- Cabeçalho da Tabela e Barra de Ferramentas -->
+            <div class="p-5 border-b border-slate-200 dark:border-slate-800 space-y-4">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-base sm:text-lg font-bold flex items-center gap-2">
+                            <i data-lucide="list" class="w-5 h-5 text-brand-500"></i>
+                            Lançamentos do Mês
+                            <span id="items-count-badge" class="ml-1 px-2 py-0.5 text-xs font-semibold rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">0</span>
+                        </h2>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button id="load-example-btn" class="px-3 py-1.5 rounded-xl text-xs font-medium bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/60 text-brand-600 dark:text-brand-400 transition">
+                            Carregar dados de exemplo
+                        </button>
+                        <button id="clear-month-btn" class="px-3 py-1.5 rounded-xl text-xs font-medium bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/60 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-400 transition">
+                            Limpar mês
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Filtros -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                    <div class="relative lg:col-span-2">
+                        <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                        <input type="text" id="search-input" placeholder="Buscar por descrição..." class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm outline-none focus:ring-2 focus:ring-brand-500">
+                    </div>
+                    <select id="filter-category" class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm outline-none focus:ring-2 focus:ring-brand-500">
+                        <option value="all">Todas as Categorias</option>
+                        <option value="Moradia">Moradia</option>
+                        <option value="Alimentação">Alimentação</option>
+                        <option value="Transporte">Transporte</option>
+                        <option value="Lazer">Lazer</option>
+                        <option value="Saúde">Saúde</option>
+                        <option value="Assinaturas">Assinaturas</option>
+                        <option value="Outros">Outros</option>
+                    </select>
+                    <select id="filter-type" class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm outline-none focus:ring-2 focus:ring-brand-500">
+                        <option value="all">Todos os Tipos</option>
+                        <option value="Despesa Fixa">Despesa Fixa</option>
+                        <option value="Despesa Variável">Despesa Variável</option>
+                        <option value="Cartão de Crédito">Cartão de Crédito</option>
+                        <option value="Receita">Receita</option>
+                    </select>
+                    <select id="filter-status" class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm outline-none focus:ring-2 focus:ring-brand-500">
+                        <option value="all">Todos os Status</option>
+                        <option value="Pago">Pago</option>
+                        <option value="Pendente">Pendente</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Tabela Responsiva -->
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-slate-50 dark:bg-slate-800/50 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
+                            <th class="px-5 py-3 font-semibold cursor-pointer hover:text-brand-600 transition" data-sort="description">
+                                <span class="inline-flex items-center gap-1">Descrição <i data-lucide="arrow-up-down" class="w-3 h-3"></i></span>
+                            </th>
+                            <th class="px-5 py-3 font-semibold">Categoria</th>
+                            <th class="px-5 py-3 font-semibold">Tipo</th>
+                            <th class="px-5 py-3 font-semibold cursor-pointer hover:text-brand-600 transition" data-sort="date">
+                                <span class="inline-flex items-center gap-1">Data <i data-lucide="arrow-up-down" class="w-3 h-3"></i></span>
+                            </th>
+                            <th class="px-5 py-3 font-semibold text-right cursor-pointer hover:text-brand-600 transition" data-sort="amount">
+                                <span class="inline-flex items-center justify-end gap-1">Valor <i data-lucide="arrow-up-down" class="w-3 h-3"></i></span>
+                            </th>
+                            <th class="px-5 py-3 font-semibold text-center">Status</th>
+                            <th class="px-5 py-3 font-semibold text-right">Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody id="transactions-tbody" class="divide-y divide-slate-100 dark:divide-slate-800/80 text-sm">
+                        <!-- Linhas renderizadas via JS -->
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Estado Vazio -->
+            <div id="empty-state" class="hidden py-14 px-6 text-center">
+                <div class="w-14 h-14 mx-auto mb-3 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-400">
+                    <i data-lucide="inbox" class="w-7 h-7"></i>
+                </div>
+                <h3 class="text-sm font-semibold text-slate-700 dark:text-slate-200 mb-1">Nenhum lançamento encontrado</h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">Adicione seus gastos e receitas no formulário acima ou clique em "Carregar dados de exemplo" para testar os gráficos.</p>
+            </div>
+        </section>
+    </main>
+
+    <!-- Rodapé -->
+    <footer class="py-5 text-center text-xs text-slate-500 dark:text-slate-400 border-t border-slate-200 dark:border-slate-800 mt-8">
+        Seus dados ficam salvos localmente no navegador (<code>localStorage</code>). Faça backups periódicos em JSON.
+    </footer>
+
+    <script>
+        // ==========================================
+        // CONFIGURAÇÕES E CONSTANTES
+        // ==========================================
+        const STORAGE_KEY = 'meu_controle_financeiro_v1';
+        const SUPABASE_CFG_KEY = 'meu_controle_financeiro_supabase_cfg';
+
+        const CATEGORY_CONFIG = {
+            'Moradia':     { color: '#6366f1', bg: 'bg-indigo-100 dark:bg-indigo-950/60', text: 'text-indigo-700 dark:text-indigo-300' },
+            'Alimentação': { color: '#f59e0b', bg: 'bg-amber-100 dark:bg-amber-950/60',   text: 'text-amber-700 dark:text-amber-300' },
+            'Transporte':  { color: '#0ea5e9', bg: 'bg-sky-100 dark:bg-sky-950/60',       text: 'text-sky-700 dark:text-sky-300' },
+            'Lazer':       { color: '#ec4899', bg: 'bg-pink-100 dark:bg-pink-950/60',     text: 'text-pink-700 dark:text-pink-300' },
+            'Saúde':       { color: '#10b981', bg: 'bg-emerald-100 dark:bg-emerald-950/60', text: 'text-emerald-700 dark:text-emerald-300' },
+            'Assinaturas': { color: '#8b5cf6', bg: 'bg-violet-100 dark:bg-violet-950/60', text: 'text-violet-700 dark:text-violet-300' },
+            'Outros':      { color: '#64748b', bg: 'bg-slate-200 dark:bg-slate-800',      text: 'text-slate-700 dark:text-slate-300' }
+        };
+
+        // ==========================================
+        // ESTADO DA APLICAÇÃO
+        // ==========================================
+        let appData = {}; // Formato: { "YYYY-MM": { baseIncome: 0, transactions: [] } }
+        let currentMonth = getCurrentYearMonth();
+        let sortField = 'date';
+        let sortAsc = false;
+        let categoryChartInstance = null;
+        let barChartInstance = null;
+        let confirmCallback = null;
+
+        // Estado Supabase
+        let supabaseClient = null;
+        let supabaseConfig = { url: '', key: '', table: 'transacoes_financeiras' };
+        let cloudStatus = 'local'; // 'local' | 'syncing' | 'connected' | 'error'
+
+        // ==========================================
+        // UTILITÁRIOS
+        // ==========================================
+        function getCurrentYearMonth() {
+            const now = new Date();
+            const y = now.getFullYear();
+            const m = String(now.getMonth() + 1).padStart(2, '0');
+            return `${y}-${m}`;
+        }
+
+        function formatCurrency(val) {
+            return Number(val || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        }
+
+        function formatDateBR(dateStr) {
+            if (!dateStr) return '-';
+            const [y, m, d] = dateStr.split('-');
+            return `${d}/${m}/${y}`;
+        }
+
+        function generateId() {
+            return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+        }
+
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const colors = {
+                success: 'bg-emerald-600 text-white',
+                error: 'bg-rose-600 text-white',
+                info: 'bg-slate-800 dark:bg-slate-200 text-white dark:text-slate-900'
+            };
+            const el = document.createElement('div');
+            el.className = `pointer-events-auto px-4 py-2.5 rounded-xl shadow-lg text-sm font-medium flex items-center gap-2 animate-fade-in ${colors[type] || colors.info}`;
+            el.textContent = message;
+            container.appendChild(el);
+            setTimeout(() => {
+                el.style.opacity = '0';
+                el.style.transition = 'opacity 0.3s ease';
+                setTimeout(() => el.remove(), 300);
+            }, 2600);
+        }
+
+        function openConfirm(title, message, onConfirm) {
+            document.getElementById('confirm-title').textContent = title;
+            document.getElementById('confirm-message').textContent = message;
+            confirmCallback = onConfirm;
+            const modal = document.getElementById('confirm-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeConfirm() {
+            const modal = document.getElementById('confirm-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            confirmCallback = null;
+        }
+
+        // ==========================================
+        // PERSISTÊNCIA (LOCALSTORAGE)
+        // ==========================================
+        function loadData() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    appData = JSON.parse(raw);
+                } else {
+                    appData = {};
+                }
+            } catch (e) {
+                console.error('Erro ao carregar dados:', e);
+                appData = {};
+            }
+        }
+
+        function saveData() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+            } catch (e) {
+                console.error('Erro ao salvar dados:', e);
+                showToast('Erro ao salvar no navegador.', 'error');
+            }
+        }
+
+        function ensureMonthExists(ym) {
+            if (!appData[ym]) {
+                appData[ym] = { baseIncome: 0, transactions: [] };
+            }
+            return appData[ym];
+        }
+
+        // ==========================================
+        // INTEGRAÇÃO COM SUPABASE (NUVEM)
+        // ==========================================
+        function setCloudStatus(status, customLabel = '') {
+            cloudStatus = status;
+            const dot = document.getElementById('cloud-status-dot');
+            const label = document.getElementById('cloud-status-label');
+            const modalDot = document.getElementById('sb-modal-dot');
+            const modalText = document.getElementById('sb-modal-status-text');
+
+            const states = {
+                local:     { color: 'bg-slate-400',   text: 'Apenas local',      modal: 'Modo apenas local (não conectado)' },
+                syncing:   { color: 'bg-amber-400 animate-pulse', text: 'Sincronizando...', modal: 'Sincronizando com a nuvem...' },
+                connected: { color: 'bg-emerald-500', text: 'Nuvem conectada',   modal: 'Conectado e sincronizado com o Supabase' },
+                error:     { color: 'bg-rose-500',    text: 'Erro de sync',      modal: customLabel || 'Erro ao comunicar com o Supabase' }
+            };
+            const s = states[status] || states.local;
+
+            if (dot) dot.className = `w-2 h-2 rounded-full ${s.color}`;
+            if (label) label.textContent = customLabel && status !== 'error' ? customLabel : s.text;
+            if (modalDot) modalDot.className = `w-2 h-2 rounded-full ${s.color}`;
+            if (modalText) modalText.textContent = customLabel || s.modal;
+        }
+
+        function loadSupabaseConfig() {
+            try {
+                const raw = localStorage.getItem(SUPABASE_CFG_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    supabaseConfig = {
+                        url: (parsed.url || '').trim(),
+                        key: (parsed.key || '').trim(),
+                        table: (parsed.table || 'transacoes_financeiras').trim() || 'transacoes_financeiras'
+                    };
+                }
+            } catch (e) {
+                console.error('Erro ao ler config Supabase:', e);
+            }
+        }
+
+        function initSupabaseClient() {
+            if (!supabaseConfig.url || !supabaseConfig.key || !window.supabase) {
+                supabaseClient = null;
+                setCloudStatus('local');
+                return false;
+            }
+            try {
+                supabaseClient = window.supabase.createClient(supabaseConfig.url, supabaseConfig.key);
+                return true;
+            } catch (e) {
+                console.error('Erro ao criar cliente Supabase:', e);
+                supabaseClient = null;
+                setCloudStatus('error', 'URL ou Chave inválida');
+                return false;
+            }
+        }
+
+        function updateSqlSnippet() {
+            const tbl = (document.getElementById('sb-table-input').value.trim() || 'transacoes_financeiras').replace(/[^a-zA-Z0-9_]/g, '_');
+            document.getElementById('sb-sql-code').textContent =
+`CREATE TABLE IF NOT EXISTS ${tbl} (
+  id TEXT PRIMARY KEY,
+  mes_referencia TEXT NOT NULL,
+  description TEXT NOT NULL,
+  amount NUMERIC(12,2) NOT NULL DEFAULT 0,
+  type TEXT NOT NULL,
+  category TEXT NOT NULL,
+  date TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'Pago',
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Para uso pessoal direto com Anon Key:
+ALTER TABLE ${tbl} DISABLE ROW LEVEL SECURITY;`;
+        }
+
+        function openSupabaseModal() {
+            document.getElementById('sb-url-input').value = supabaseConfig.url || '';
+            document.getElementById('sb-key-input').value = supabaseConfig.key || '';
+            document.getElementById('sb-table-input').value = supabaseConfig.table || 'transacoes_financeiras';
+            updateSqlSnippet();
+            const modal = document.getElementById('supabase-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            lucide.createIcons();
+        }
+
+        function closeSupabaseModal() {
+            const modal = document.getElementById('supabase-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        async function pullFromSupabase(silent = false) {
+            if (!supabaseClient) return false;
+            setCloudStatus('syncing');
+            try {
+                const { data, error } = await supabaseClient
+                    .from(supabaseConfig.table)
+                    .select('*');
+
+                if (error) throw error;
+
+                if (Array.isArray(data)) {
+                    // Preserva baseIncome local de cada mês enquanto atualiza as transações vindas da nuvem
+                    const preservedBase = {};
+                    Object.keys(appData).forEach(ym => {
+                        preservedBase[ym] = Number(appData[ym]?.baseIncome || 0);
+                    });
+
+                    const merged = {};
+                    Object.keys(preservedBase).forEach(ym => {
+                        merged[ym] = { baseIncome: preservedBase[ym], transactions: [] };
+                    });
+
+                    data.forEach(row => {
+                        const ym = row.mes_referencia || (row.date ? row.date.slice(0, 7) : currentMonth);
+                        if (!merged[ym]) {
+                            merged[ym] = { baseIncome: preservedBase[ym] || 0, transactions: [] };
+                        }
+                        if (row.type === '__BASE_INCOME__') {
+                            merged[ym].baseIncome = Number(row.amount) || 0;
+                        } else {
+                            merged[ym].transactions.push({
+                                id: String(row.id),
+                                description: row.description,
+                                amount: Number(row.amount),
+                                type: row.type,
+                                category: row.category,
+                                date: row.date,
+                                status: row.status
+                            });
+                        }
+                    });
+
+                    appData = merged;
+                    saveData();
+                    renderAll();
+                }
+
+                setCloudStatus('connected');
+                if (!silent) showToast('Dados sincronizados com o Supabase!');
+                return true;
+            } catch (err) {
+                console.error('Erro no pull Supabase:', err);
+                setCloudStatus('error', err.message || 'Erro ao buscar dados');
+                if (!silent) showToast('Erro ao sincronizar: ' + (err.message || 'verifique a tabela e chave'), 'error');
+                return false;
+            }
+        }
+
+        async function upsertTransactionToSupabase(ym, item) {
+            if (!supabaseClient) return;
+            setCloudStatus('syncing');
+            try {
+                const payload = {
+                    id: String(item.id),
+                    mes_referencia: ym,
+                    description: item.description,
+                    amount: Number(item.amount),
+                    type: item.type,
+                    category: item.category,
+                    date: item.date,
+                    status: item.status,
+                    updated_at: new Date().toISOString()
+                };
+                const { error } = await supabaseClient
+                    .from(supabaseConfig.table)
+                    .upsert(payload, { onConflict: 'id' });
+                if (error) throw error;
+                setCloudStatus('connected');
+            } catch (err) {
+                console.error('Erro no upsert Supabase:', err);
+                setCloudStatus('error', 'Falha ao salvar na nuvem');
+                showToast('Salvo localmente, mas falhou ao enviar para a nuvem.', 'error');
+            }
+        }
+
+        async function upsertBaseIncomeToSupabase(ym, amount) {
+            if (!supabaseClient) return;
+            await upsertTransactionToSupabase(ym, {
+                id: `__base_income_${ym}`,
+                description: 'Receita Fixa Mensal',
+                amount: Number(amount) || 0,
+                type: '__BASE_INCOME__',
+                category: 'Outros',
+                date: `${ym}-01`,
+                status: 'Pago'
+            });
+        }
+
+        async function deleteTransactionFromSupabase(id) {
+            if (!supabaseClient) return;
+            setCloudStatus('syncing');
+            try {
+                const { error } = await supabaseClient
+                    .from(supabaseConfig.table)
+                    .delete()
+                    .eq('id', String(id));
+                if (error) throw error;
+                setCloudStatus('connected');
+            } catch (err) {
+                console.error('Erro no delete Supabase:', err);
+                setCloudStatus('error', 'Falha ao excluir na nuvem');
+                showToast('Excluído localmente, mas falhou na nuvem.', 'error');
+            }
+        }
+
+        async function pushAllLocalToSupabase() {
+            if (!supabaseClient) {
+                showToast('Conecte ao Supabase primeiro.', 'error');
+                return;
+            }
+            const rows = [];
+            Object.keys(appData).forEach(ym => {
+                const m = appData[ym];
+                if (m.baseIncome && Number(m.baseIncome) > 0) {
+                    rows.push({
+                        id: `__base_income_${ym}`,
+                        mes_referencia: ym,
+                        description: 'Receita Fixa Mensal',
+                        amount: Number(m.baseIncome),
+                        type: '__BASE_INCOME__',
+                        category: 'Outros',
+                        date: `${ym}-01`,
+                        status: 'Pago',
+                        updated_at: new Date().toISOString()
+                    });
+                }
+                (m.transactions || []).forEach(t => {
+                    rows.push({
+                        id: String(t.id),
+                        mes_referencia: ym,
+                        description: t.description,
+                        amount: Number(t.amount),
+                        type: t.type,
+                        category: t.category,
+                        date: t.date,
+                        status: t.status,
+                        updated_at: new Date().toISOString()
+                    });
+                });
+            });
+
+            if (rows.length === 0) {
+                showToast('Não há dados locais para enviar.', 'info');
+                return;
+            }
+
+            setCloudStatus('syncing');
+            try {
+                const { error } = await supabaseClient
+                    .from(supabaseConfig.table)
+                    .upsert(rows, { onConflict: 'id' });
+                if (error) throw error;
+                setCloudStatus('connected');
+                showToast(`${rows.length} registro(s) enviado(s) para a nuvem!`);
+            } catch (err) {
+                console.error('Erro no push em lote:', err);
+                setCloudStatus('error', err.message || 'Erro ao enviar dados');
+                showToast('Erro ao enviar dados locais: ' + (err.message || ''), 'error');
+            }
+        }
+
+        // ==========================================
+        // TEMA CLARO / ESCURO
+        // ==========================================
+        function initTheme() {
+            const savedTheme = localStorage.getItem('mcf_theme');
+            if (savedTheme === 'dark' || (!savedTheme && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+                document.documentElement.classList.add('dark');
+            } else {
+                document.documentElement.classList.remove('dark');
+            }
+        }
+
+        function toggleTheme() {
+            const html = document.documentElement;
+            html.classList.toggle('dark');
+            localStorage.setItem('mcf_theme', html.classList.contains('dark') ? 'dark' : 'light');
+            renderCharts(); // Atualiza cores dos gráficos
+        }
+
+        // ==========================================
+        // RENDERIZAÇÃO PRINCIPAL
+        // ==========================================
+        function renderAll() {
+            const monthData = ensureMonthExists(currentMonth);
+            renderKPIs(monthData);
+            renderTable(monthData);
+            renderCharts(monthData);
+            lucide.createIcons();
+        }
+
+        function getMonthTotals(monthData) {
+            let extraIncome = 0;
+            let totalExpenses = 0;
+            let paidExpenses = 0;
+            let pendingExpenses = 0;
+            let byCategory = {};
+            let byExpenseType = { 'Despesa Fixa': 0, 'Despesa Variável': 0, 'Cartão de Crédito': 0 };
+
+            monthData.transactions.forEach(t => {
+                const val = Number(t.amount) || 0;
+                if (t.type === 'Receita') {
+                    extraIncome += val;
+                } else {
+                    totalExpenses += val;
+                    if (t.status === 'Pago') paidExpenses += val;
+                    else pendingExpenses += val;
+
+                    byCategory[t.category] = (byCategory[t.category] || 0) + val;
+                    if (byExpenseType[t.type] !== undefined) {
+                        byExpenseType[t.type] += val;
+                    }
+                }
+            });
+
+            const totalIncome = (Number(monthData.baseIncome) || 0) + extraIncome;
+            const balance = totalIncome - totalExpenses;
+            const committedPct = totalIncome > 0 ? Math.round((totalExpenses / totalIncome) * 100) : 0;
+
+            return { totalIncome, totalExpenses, paidExpenses, pendingExpenses, balance, committedPct, byCategory, byExpenseType };
+        }
+
+        function renderKPIs(monthData) {
+            const t = getMonthTotals(monthData);
+
+            document.getElementById('kpi-income').textContent = formatCurrency(t.totalIncome);
+            document.getElementById('kpi-base-income-label').textContent = `Base fixa: ${formatCurrency(monthData.baseIncome)}`;
+
+            document.getElementById('kpi-expenses').textContent = formatCurrency(t.totalExpenses);
+            document.getElementById('kpi-expenses-paid').textContent = `Pago: ${formatCurrency(t.paidExpenses)}`;
+            document.getElementById('kpi-expenses-pending').textContent = `Pendente: ${formatCurrency(t.pendingExpenses)}`;
+
+            const balanceEl = document.getElementById('kpi-balance');
+            const balanceIconWrap = document.getElementById('kpi-balance-icon-wrap');
+            const balanceHint = document.getElementById('kpi-balance-hint');
+
+            balanceEl.textContent = formatCurrency(t.balance);
+            if (t.balance > 0) {
+                balanceEl.className = 'text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-1';
+                balanceIconWrap.className = 'p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400';
+                balanceHint.textContent = 'Ótimo! Você está no azul este mês.';
+            } else if (t.balance < 0) {
+                balanceEl.className = 'text-2xl font-extrabold text-rose-600 dark:text-rose-400 mt-1';
+                balanceIconWrap.className = 'p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400';
+                balanceHint.textContent = 'Atenção: gastos acima da receita.';
+            } else {
+                balanceEl.className = 'text-2xl font-extrabold text-slate-800 dark:text-slate-100 mt-1';
+                balanceIconWrap.className = 'p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300';
+                balanceHint.textContent = 'Receita menos total de gastos';
+            }
+
+            const pctEl = document.getElementById('kpi-committed-pct');
+            const barEl = document.getElementById('kpi-progress-bar');
+            const hintEl = document.getElementById('kpi-committed-hint');
+
+            pctEl.textContent = `${t.committedPct}%`;
+            const clamped = Math.min(t.committedPct, 100);
+            barEl.style.width = `${clamped}%`;
+
+            if (t.totalIncome === 0) {
+                barEl.className = 'h-2.5 rounded-full bg-slate-400 transition-all duration-500';
+                hintEl.textContent = 'Informe uma receita para calcular';
+            } else if (t.committedPct <= 60) {
+                barEl.className = 'h-2.5 rounded-full bg-emerald-500 transition-all duration-500';
+                hintEl.textContent = 'Situação confortável';
+            } else if (t.committedPct <= 85) {
+                barEl.className = 'h-2.5 rounded-full bg-amber-500 transition-all duration-500';
+                hintEl.textContent = 'Atenção ao orçamento';
+            } else {
+                barEl.className = 'h-2.5 rounded-full bg-rose-500 transition-all duration-500';
+                hintEl.textContent = t.committedPct > 100 ? 'Orçamento estourado!' : 'Limite quase atingido';
+            }
+        }
+
+        function renderTable(monthData) {
+            const tbody = document.getElementById('transactions-tbody');
+            const emptyState = document.getElementById('empty-state');
+            const countBadge = document.getElementById('items-count-badge');
+
+            const search = document.getElementById('search-input').value.trim().toLowerCase();
+            const fCat = document.getElementById('filter-category').value;
+            const fType = document.getElementById('filter-type').value;
+            const fStatus = document.getElementById('filter-status').value;
+
+            let items = monthData.transactions.filter(t => {
+                if (search && !t.description.toLowerCase().includes(search)) return false;
+                if (fCat !== 'all' && t.category !== fCat) return false;
+                if (fType !== 'all' && t.type !== fType) return false;
+                if (fStatus !== 'all' && t.status !== fStatus) return false;
+                return true;
+            });
+
+            items.sort((a, b) => {
+                let valA = a[sortField];
+                let valB = b[sortField];
+                if (sortField === 'amount') {
+                    valA = Number(valA);
+                    valB = Number(valB);
+                } else {
+                    valA = String(valA || '').toLowerCase();
+                    valB = String(valB || '').toLowerCase();
+                }
+                if (valA < valB) return sortAsc ? -1 : 1;
+                if (valA > valB) return sortAsc ? 1 : -1;
+                return 0;
+            });
+
+            countBadge.textContent = items.length;
+            tbody.innerHTML = '';
+
+            if (items.length === 0) {
+                emptyState.classList.remove('hidden');
+                return;
+            }
+            emptyState.classList.add('hidden');
+
+            items.forEach(item => {
+                const catCfg = CATEGORY_CONFIG[item.category] || CATEGORY_CONFIG['Outros'];
+                const isIncome = item.type === 'Receita';
+                const isPaid = item.status === 'Pago';
+
+                const tr = document.createElement('tr');
+                tr.className = 'hover:bg-slate-50 dark:hover:bg-slate-800/40 transition animate-fade-in';
+                tr.innerHTML = `
+                    <td class="px-5 py-3.5 font-medium text-slate-800 dark:text-slate-100 whitespace-nowrap">${escapeHtml(item.description)}</td>
+                    <td class="px-5 py-3.5 whitespace-nowrap">
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${catCfg.bg} ${catCfg.text}">
+                            <span class="w-1.5 h-1.5 rounded-full" style="background-color: ${catCfg.color}"></span>
+                            ${escapeHtml(item.category)}
+                        </span>
+                    </td>
+                    <td class="px-5 py-3.5 whitespace-nowrap text-xs text-slate-600 dark:text-slate-300">
+                        ${item.type === 'Cartão de Crédito' ? '<span class="inline-flex items-center gap-1"><i data-lucide="credit-card" class="w-3.5 h-3.5 text-brand-500"></i> Cartão</span>' : escapeHtml(item.type)}
+                    </td>
+                    <td class="px-5 py-3.5 whitespace-nowrap text-xs text-slate-500 dark:text-slate-400">${formatDateBR(item.date)}</td>
+                    <td class="px-5 py-3.5 whitespace-nowrap text-right font-bold ${isIncome ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-800 dark:text-slate-100'}">
+                        ${isIncome ? '+ ' : ''}${formatCurrency(item.amount)}
+                    </td>
+                    <td class="px-5 py-3.5 whitespace-nowrap text-center">
+                        <button onclick="toggleStatus('${item.id}')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold transition ${isPaid ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-400' : 'bg-amber-100 text-amber-700 hover:bg-amber-200 dark:bg-amber-950/60 dark:text-amber-400'}" title="Clique para alternar status">
+                            <i data-lucide="${isPaid ? 'check-circle-2' : 'clock'}" class="w-3 h-3"></i>
+                            ${item.status}
+                        </button>
+                    </td>
+                    <td class="px-5 py-3.5 whitespace-nowrap text-right">
+                        <div class="inline-flex items-center gap-1">
+                            <button onclick="startEdit('${item.id}')" class="p-1.5 rounded-lg text-slate-500 hover:text-brand-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 transition" title="Editar">
+                                <i data-lucide="pencil" class="w-4 h-4"></i>
+                            </button>
+                            <button onclick="requestDelete('${item.id}')" class="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/60 transition" title="Excluir">
+                                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        // ==========================================
+        // GRÁFICOS (CHART.JS)
+        // ==========================================
+        function renderCharts(monthData = ensureMonthExists(currentMonth)) {
+            const totals = getMonthTotals(monthData);
+            const isDark = document.documentElement.classList.contains('dark');
+            const textColor = isDark ? '#cbd5e1' : '#334155';
+            const gridColor = isDark ? 'rgba(148, 163, 184, 0.1)' : 'rgba(15, 23, 42, 0.06)';
+
+            // 1. Gráfico de Rosca: Categorias
+            const catCanvas = document.getElementById('categoryChart');
+            const catEmpty = document.getElementById('category-empty');
+            const catLabels = Object.keys(totals.byCategory);
+            const catValues = Object.values(totals.byCategory);
+            const catColors = catLabels.map(l => (CATEGORY_CONFIG[l] || CATEGORY_CONFIG['Outros']).color);
+
+            if (categoryChartInstance) categoryChartInstance.destroy();
+
+            if (catLabels.length === 0) {
+                catEmpty.classList.remove('hidden');
+                catCanvas.classList.add('opacity-0');
+            } else {
+                catEmpty.classList.add('hidden');
+                catCanvas.classList.remove('opacity-0');
+                categoryChartInstance = new Chart(catCanvas, {
+                    type: 'doughnut',
+                    data: {
+                        labels: catLabels,
+                        datasets: [{
+                            data: catValues,
+                            backgroundColor: catColors,
+                            borderWidth: isDark ? 2 : 1,
+                            borderColor: isDark ? '#0f172a' : '#ffffff',
+                            hoverOffset: 6
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        cutout: '62%',
+                        plugins: {
+                            legend: {
+                                position: 'bottom',
+                                labels: { color: textColor, boxWidth: 10, padding: 10, font: { size: 11, family: 'Inter' } }
+                            },
+                            tooltip: {
+                                callbacks: {
+                                    label: function(ctx) {
+                                        const val = ctx.raw;
+                                        const pct = totals.totalExpenses > 0 ? ((val / totals.totalExpenses) * 100).toFixed(1) : 0;
+                                        return ` ${ctx.label}: ${formatCurrency(val)} (${pct}%)`;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+
+            // 2. Gráfico de Barras
+            const barCanvas = document.getElementById('barChart');
+            const mode = document.getElementById('bar-chart-mode').value;
+            if (barChartInstance) barChartInstance.destroy();
+
+            let barLabels, barData, barColors;
+            if (mode === 'summary') {
+                barLabels = ['Receitas', 'Gastos', 'Saldo'];
+                barData = [totals.totalIncome, totals.totalExpenses, Math.max(0, totals.balance)];
+                barColors = ['#10b981', '#f43f5e', '#6366f1'];
+            } else {
+                barLabels = ['Fixas', 'Variáveis', 'Cartão'];
+                barData = [
+                    totals.byExpenseType['Despesa Fixa'],
+                    totals.byExpenseType['Despesa Variável'],
+                    totals.byExpenseType['Cartão de Crédito']
+                ];
+                barColors = ['#6366f1', '#f59e0b', '#ec4899'];
+            }
+
+            barChartInstance = new Chart(barCanvas, {
+                type: 'bar',
+                data: {
+                    labels: barLabels,
+                    datasets: [{
+                        data: barData,
+                        backgroundColor: barColors,
+                        borderRadius: 8,
+                        maxBarThickness: 48
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: ctx => ` ${formatCurrency(ctx.raw)}`
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            grid: { display: false },
+                            ticks: { color: textColor, font: { size: 11, family: 'Inter', weight: '600' } }
+                        },
+                        y: {
+                            beginAtZero: true,
+                            grid: { color: gridColor },
+                            ticks: {
+                                color: textColor,
+                                font: { size: 10, family: 'Inter' },
+                                callback: v => 'R$ ' + v
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // ==========================================
+        // AÇÕES DO CRUD
+        // ==========================================
+        window.toggleStatus = function(id) {
+            const monthData = ensureMonthExists(currentMonth);
+            const item = monthData.transactions.find(t => t.id === id);
+            if (!item) return;
+            item.status = item.status === 'Pago' ? 'Pendente' : 'Pago';
+            saveData();
+            renderAll();
+            upsertTransactionToSupabase(currentMonth, item);
+            showToast(`Status alterado para ${item.status}.`, 'info');
+        };
+
+        window.startEdit = function(id) {
+            const monthData = ensureMonthExists(currentMonth);
+            const item = monthData.transactions.find(t => t.id === id);
+            if (!item) return;
+
+            document.getElementById('edit-id').value = item.id;
+            document.getElementById('desc-input').value = item.description;
+            document.getElementById('amount-input').value = item.amount;
+            document.getElementById('date-input').value = item.date;
+            document.getElementById('type-input').value = item.type;
+            document.getElementById('category-input').value = item.category;
+            document.querySelector(`input[name="status"][value="${item.status}"]`).checked = true;
+
+            document.getElementById('form-title').innerHTML = '<i data-lucide="pencil" class="w-5 h-5 text-amber-500"></i> Editar Lançamento';
+            document.getElementById('submit-btn').innerHTML = '<i data-lucide="save" class="w-4 h-4"></i> Salvar Alterações';
+            document.getElementById('submit-btn').classList.replace('bg-brand-600', 'bg-amber-600');
+            document.getElementById('submit-btn').classList.replace('hover:bg-brand-700', 'hover:bg-amber-700');
+            document.getElementById('cancel-edit-btn').classList.remove('hidden');
+
+            lucide.createIcons();
+            document.getElementById('desc-input').focus();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        };
+
+        function resetForm() {
+            document.getElementById('transaction-form').reset();
+            document.getElementById('edit-id').value = '';
+            // Mantém data dentro do mês selecionado
+            const today = new Date();
+            const [y, m] = currentMonth.split('-');
+            const d = String(Math.min(today.getDate(), 28)).padStart(2, '0');
+            document.getElementById('date-input').value = `${y}-${m}-${d}`;
+
+            document.getElementById('form-title').innerHTML = '<i data-lucide="plus-circle" class="w-5 h-5 text-brand-500"></i> Novo Lançamento';
+            document.getElementById('submit-btn').innerHTML = '<i data-lucide="plus" class="w-4 h-4"></i> Adicionar Lançamento';
+            document.getElementById('submit-btn').classList.replace('bg-amber-600', 'bg-brand-600');
+            document.getElementById('submit-btn').classList.replace('hover:bg-amber-700', 'hover:bg-brand-700');
+            document.getElementById('cancel-edit-btn').classList.add('hidden');
+            lucide.createIcons();
+        }
+
+        window.requestDelete = function(id) {
+            openConfirm('Excluir lançamento', 'Tem certeza que deseja remover este item?', () => {
+                const monthData = ensureMonthExists(currentMonth);
+                monthData.transactions = monthData.transactions.filter(t => t.id !== id);
+                saveData();
+                renderAll();
+                deleteTransactionFromSupabase(id);
+                showToast('Lançamento excluído.', 'info');
+            });
+        };
+
+        // ==========================================
+        // NAVEGAÇÃO DE MÊS
+        // ==========================================
+        function shiftMonth(delta) {
+            const [y, m] = currentMonth.split('-').map(Number);
+            const date = new Date(y, m - 1 + delta, 1);
+            currentMonth = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+            document.getElementById('month-picker').value = currentMonth;
+            resetForm();
+            renderAll();
+        }
+
+        // ==========================================
+        // EXPORTAR / IMPORTAR
+        // ==========================================
+        function exportJSON() {
+            const blob = new Blob([JSON.stringify(appData, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `meu-controle-financeiro-backup-${currentMonth}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('Backup JSON exportado!');
+        }
+
+        function exportCSV() {
+            const monthData = ensureMonthExists(currentMonth);
+            if (monthData.transactions.length === 0) {
+                showToast('Não há lançamentos neste mês para exportar.', 'error');
+                return;
+            }
+            const headers = ['Descrição', 'Categoria', 'Tipo', 'Data', 'Valor', 'Status'];
+            const rows = monthData.transactions.map(t => [
+                `"${String(t.description).replace(/"/g, '""')}"`,
+                `"${t.category}"`,
+                `"${t.type}"`,
+                t.date,
+                String(t.amount).replace('.', ','),
+                t.status
+            ]);
+            const csv = '\uFEFF' + [headers.join(';'), ...rows.map(r => r.join(';'))].join('\n');
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `gastos-${currentMonth}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('Planilha CSV exportada!');
+        }
+
+        function importJSON(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(evt) {
+                try {
+                    const parsed = JSON.parse(evt.target.result);
+                    if (typeof parsed === 'object' && parsed !== null) {
+                        appData = parsed;
+                        saveData();
+                        renderAll();
+                        showToast('Dados importados com sucesso!');
+                    } else {
+                        throw new Error('Formato inválido');
+                    }
+                } catch (err) {
+                    showToast('Arquivo JSON inválido.', 'error');
+                }
+            };
+            reader.readAsText(file);
+            e.target.value = '';
+        }
+
+        // ==========================================
+        // DADOS DE EXEMPLO
+        // ==========================================
+        function loadExampleData() {
+            const monthData = ensureMonthExists(currentMonth);
+            const [y, m] = currentMonth.split('-');
+            monthData.baseIncome = 4800;
+            monthData.transactions = [
+                { id: generateId(), description: 'Aluguel + Condomínio', amount: 1650, type: 'Despesa Fixa', category: 'Moradia', date: `${y}-${m}-05`, status: 'Pago' },
+                { id: generateId(), description: 'Supermercado do Mês', amount: 720.50, type: 'Despesa Variável', category: 'Alimentação', date: `${y}-${m}-08`, status: 'Pago' },
+                { id: generateId(), description: 'Fatura Cartão (Restaurante/Compras)', amount: 540, type: 'Cartão de Crédito', category: 'Lazer', date: `${y}-${m}-15`, status: 'Pendente' },
+                { id: generateId(), description: 'Uber / Transporte', amount: 185, type: 'Despesa Variável', category: 'Transporte', date: `${y}-${m}-12`, status: 'Pago' },
+                { id: generateId(), description: 'Streaming & Internet', amount: 149.90, type: 'Despesa Fixa', category: 'Assinaturas', date: `${y}-${m}-10`, status: 'Pago' },
+                { id: generateId(), description: 'Academia', amount: 119.90, type: 'Despesa Fixa', category: 'Saúde', date: `${y}-${m}-07`, status: 'Pendente' },
+                { id: generateId(), description: 'Freela / Renda Extra', amount: 650, type: 'Receita', category: 'Outros', date: `${y}-${m}-14`, status: 'Pago' }
+            ];
+            saveData();
+            renderAll();
+            if (supabaseClient) pushAllLocalToSupabase();
+            showToast('Dados de exemplo carregados!');
+        }
+
+        // ==========================================
+        // EVENT LISTENERS
+        // ==========================================
+        window.addEventListener('DOMContentLoaded', () => {
+            initTheme();
+            loadData();
+            loadSupabaseConfig();
+
+            const monthPicker = document.getElementById('month-picker');
+            monthPicker.value = currentMonth;
+            resetForm();
+
+            // Se já houver config salva, conecta e busca dados em segundo plano (sem abrir modal!)
+            if (initSupabaseClient()) {
+                pullFromSupabase(true);
+            }
+
+            document.getElementById('prev-month-btn').addEventListener('click', () => shiftMonth(-1));
+            document.getElementById('next-month-btn').addEventListener('click', () => shiftMonth(1));
+
+            document.getElementById('theme-toggle-desktop').addEventListener('click', toggleTheme);
+            document.getElementById('theme-toggle-mobile').addEventListener('click', toggleTheme);
+
+            // Formulário
+            document.getElementById('transaction-form').addEventListener('submit', (e) => {
+                e.preventDefault();
+                const editId = document.getElementById('edit-id').value;
+                const payload = {
+                    id: editId || generateId(),
+                    description: document.getElementById('desc-input').value.trim(),
+                    amount: parseFloat(document.getElementById('amount-input').value),
+                    date: document.getElementById('date-input').value,
+                    type: document.getElementById('type-input').value,
+                    category: document.getElementById('category-input').value,
+                    status: document.querySelector('input[name="status"]:checked').value
+                };
+
+                if (!payload.description || isNaN(payload.amount) || payload.amount <= 0) {
+                    showToast('Preencha uma descrição e valor válidos.', 'error');
+                    return;
+                }
+
+                const monthData = ensureMonthExists(currentMonth);
+                if (editId) {
+                    const idx = monthData.transactions.findIndex(t => t.id === editId);
+                    if (idx !== -1) monthData.transactions[idx] = payload;
+                    showToast('Lançamento atualizado!');
+                } else {
+                    monthData.transactions.push(payload);
+                    showToast('Lançamento adicionado!');
+                }
+
+                saveData();
+                resetForm();
+                renderAll();
+                upsertTransactionToSupabase(currentMonth, payload);
+            });
+
+            document.getElementById('cancel-edit-btn').addEventListener('click', resetForm);
+
+            // Modal Receita Base
+            document.getElementById('edit-base-income-btn').addEventListener('click', () => {
+                const monthData = ensureMonthExists(currentMonth);
+                document.getElementById('base-income-input').value = monthData.baseIncome || '';
+                const modal = document.getElementById('income-modal');
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+                document.getElementById('base-income-input').focus();
+            });
+            document.getElementById('income-cancel-btn').addEventListener('click', () => {
+                const modal = document.getElementById('income-modal');
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            });
+            document.getElementById('income-save-btn').addEventListener('click', () => {
+                const val = parseFloat(document.getElementById('base-income-input').value) || 0;
+                const monthData = ensureMonthExists(currentMonth);
+                monthData.baseIncome = Math.max(0, val);
+                saveData();
+                renderAll();
+                upsertBaseIncomeToSupabase(currentMonth, monthData.baseIncome);
+                const modal = document.getElementById('income-modal');
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+                showToast('Receita fixa atualizada!');
+            });
+
+            // Eventos Modal Supabase
+            document.getElementById('supabase-open-btn').addEventListener('click', openSupabaseModal);
+            document.getElementById('sb-close-btn').addEventListener('click', closeSupabaseModal);
+            document.getElementById('sb-table-input').addEventListener('input', updateSqlSnippet);
+
+            document.getElementById('sb-copy-sql-btn').addEventListener('click', () => {
+                const sqlText = document.getElementById('sb-sql-code').textContent;
+                const ta = document.createElement('textarea');
+                ta.value = sqlText;
+                ta.style.position = 'fixed';
+                ta.style.opacity = '0';
+                document.body.appendChild(ta);
+                ta.select();
+                try {
+                    document.execCommand('copy');
+                    showToast('Script SQL copiado!');
+                } catch (e) {
+                    showToast('Não foi possível copiar o SQL.', 'error');
+                }
+                document.body.removeChild(ta);
+            });
+
+            document.getElementById('sb-save-connect-btn').addEventListener('click', async () => {
+                const url = document.getElementById('sb-url-input').value.trim();
+                const key = document.getElementById('sb-key-input').value.trim();
+                const table = document.getElementById('sb-table-input').value.trim() || 'transacoes_financeiras';
+
+                if (!url || !key) {
+                    showToast('Preencha a Project URL e a Anon Public Key.', 'error');
+                    return;
+                }
+
+                supabaseConfig = { url, key, table };
+                localStorage.setItem(SUPABASE_CFG_KEY, JSON.stringify(supabaseConfig));
+
+                if (initSupabaseClient()) {
+                    await pullFromSupabase(false);
+                }
+            });
+
+            document.getElementById('sb-sync-now-btn').addEventListener('click', async () => {
+                if (!supabaseClient) {
+                    showToast('Salve e conecte ao Supabase primeiro.', 'error');
+                    return;
+                }
+                await pullFromSupabase(false);
+            });
+
+            document.getElementById('sb-push-local-btn').addEventListener('click', () => {
+                pushAllLocalToSupabase();
+            });
+
+            document.getElementById('sb-disconnect-btn').addEventListener('click', () => {
+                openConfirm('Desconectar Supabase?', 'Suas credenciais serão removidas deste navegador. Seus dados locais continuarão intactos.', () => {
+                    localStorage.removeItem(SUPABASE_CFG_KEY);
+                    supabaseConfig = { url: '', key: '', table: 'transacoes_financeiras' };
+                    supabaseClient = null;
+                    setCloudStatus('local');
+                    document.getElementById('sb-url-input').value = '';
+                    document.getElementById('sb-key-input').value = '';
+                    showToast('Desconectado. Modo apenas local ativado.', 'info');
+                });
+            });
+
+            // Modo do gráfico de barras
+            document.getElementById('bar-chart-mode').addEventListener('change', () => renderCharts());
+
+            // Botões de utilidade
+            document.getElementById('load-example-btn').addEventListener('click', () => {
+                const monthData = ensureMonthExists(currentMonth);
+                if (monthData.transactions.length > 0) {
+                    openConfirm('Substituir dados?', 'Isso substituirá os lançamentos atuais deste mês pelos dados de exemplo.', loadExampleData);
+                } else {
+                    loadExampleData();
+                }
+            });
+
+            document.getElementById('clear-month-btn').addEventListener('click', () => {
+                openConfirm('Limpar este mês?', 'Todos os lançamentos e a receita base deste mês serão apagados.', async () => {
+                    const oldIds = (appData[currentMonth]?.transactions || []).map(t => t.id);
+                    appData[currentMonth] = { baseIncome: 0, transactions: [] };
+                    saveData();
+                    resetForm();
+                    renderAll();
+                    if (supabaseClient) {
+                        for (const id of oldIds) await deleteTransactionFromSupabase(id);
+                        await deleteTransactionFromSupabase(`__base_income_${currentMonth}`);
+                    }
+                    showToast('Mês limpo com sucesso.', 'info');
+                });
+            });
+
+            // Export/Import
+            document.getElementById('export-json-btn').addEventListener('click', exportJSON);
+            document.getElementById('export-csv-btn').addEventListener('click', exportCSV);
+            document.getElementById('import-json-input').addEventListener('change', importJSON);
+
+            renderAll();
+        });
+    </script>
+</body>
+</html>
